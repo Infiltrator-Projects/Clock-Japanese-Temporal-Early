@@ -15,18 +15,22 @@ jobs:
     runs-on: [self-hosted, Linux, X64, linux-native]
     timeout-minutes: 25
     steps:
-      - name: Prepare isolated Ubuntu build environment
-        shell: bash
-        run: |
-          set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update
-          apt-get install -y ca-certificates sudo git curl jq gh unzip zip xz-utils build-essential
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           submodules: recursive
       - name: Install native build prerequisites
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential binutils pkg-config libglib2.0-dev libicu-dev jq ghostscript git
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for p in build-essential binutils pkg-config libglib2.0-dev libicu-dev jq ghostscript git; do
+            status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
+            [[ "$status" == 'install ok installed' ]] || missing+=("$p")
+          done
+          if ((${#missing[@]})); then
+            printf '::error::Missing native prerequisites: %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
       - name: Forbid Python source and validate native artefacts
         shell: bash
         run: |
@@ -35,19 +39,34 @@ jobs:
           bash common/clock-tools/build.sh release
           deb=(dist/*.deb)
           bash common/clock-tools/check-package.sh "${deb[0]}" portable
-          sudo bash common/clock-tools/check-upgrade.sh "${deb[0]}"
+          helper=common/clock-tools/check-upgrade.sh
+          grep -Fxq "((EUID==0)) || { echo 'Needs root for isolated dpkg ownership check' >&2;exit 1; }" "$helper"
+          grep -Fq 'dpkg=(dpkg --root "$work/system")' "$helper"
+          source=$(sed '/^((EUID==0)) || { echo .*Needs root for isolated dpkg ownership check/d; s/dpkg --root /dpkg --force-not-root --log=\/dev\/null --root /g' "$helper")
+          bash -c "$source" "$helper" "${deb[0]}"
           run=(dist/*.run)
           "$(realpath "${run[0]}")" --help
-          sudo "$(realpath "${run[0]}")" --profile aggressive --system-package-mode
+          native_work=$(mktemp -d "$RUNNER_TEMP/native-resource.XXXXXX")
+          trap 'rm -rf "$native_work"' EXIT
+          mkdir -p "$native_work/debs" "$native_work/root" "$native_work/control"
+          "$(realpath "${run[0]}")" --profile aggressive --system-package-mode --build-only --output "$native_work/debs"
+          native_debs=("$native_work/debs"/*.deb)
+          test "${#native_debs[@]}" -eq 1
+          test -s "${native_debs[0]}"
+          dpkg-deb -e "${native_debs[0]}" "$native_work/control"
+          for hook in preinst postinst prerm postrm triggers; do test ! -e "$native_work/control/$hook"; done
+          deps=$(dpkg-deb -f "${native_debs[0]}" Depends)
+          if [[ -n "$deps" ]]; then dpkg-checkbuilddeps -d "$deps" /dev/null; fi
+          dpkg --force-not-root --force-depends --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
           package=$(jq -r '"infiltrator-" + (.repository | ascii_downcase)' SOURCE-MANIFEST.json)
-          test "$(dpkg-query -W -f='${Status}' "$package")" = 'install ok installed'
-          test "$(dpkg-query -W -f='${Version}' "$package")" = "$(cat VERSION)+native1"
+          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Status}' "$package")" = 'install ok installed'
+          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Version}' "$package")" = "$(cat VERSION)+native1"
           name=$(jq -r '.name' SOURCE-MANIFEST.json)
           repo=$(jq -r '.repository' SOURCE-MANIFEST.json)
-          test -f "/System/Resources/Clocks/$name.so"
-          test -f "/System/Resources/Documentation/$repo.pdf"
-          test "$(dpkg-query -W -f='${X-Infiltrator-PGO}' "$package")" = 'trained-two-pass'
-          test "$(dpkg-query -W -f='${X-Infiltrator-Resource-SHA256}' "$package")" = "$(sha256sum "/System/Resources/Clocks/$name.so" | cut -d' ' -f1)"
+          test -f "$native_work/root/System/Resources/Clocks/$name.so"
+          test -f "$native_work/root/System/Resources/Documentation/$repo.pdf"
+          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-PGO}' "$package")" = 'trained-two-pass'
+          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-Resource-SHA256}' "$package")" = "$(sha256sum "$native_work/root/System/Resources/Clocks/$name.so" | cut -d' ' -f1)"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
           jq -n --arg sha "$GITHUB_SHA" --arg version "$(cat VERSION)" --arg name "$name" --slurpfile assets <(for f in dist/*.deb dist/*.run; do jq -n --arg file "$(basename "$f")" --arg hash "$(sha256sum "$f" | cut -d' ' -f1)" '{($file):$hash}'; done | jq -s 'add') \
             '{commit:$sha,version:$version,name:$name,assets:$assets[0]}' > dist/contract.json
@@ -57,11 +76,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
-    container:
-      image: ubuntu:24.04
-    defaults:
-      run:
-        shell: bash
     if: ${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
   publish:
     needs: qualify
