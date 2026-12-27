@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           missing=()
-          for p in build-essential binutils pkg-config libglib2.0-dev libicu-dev jq ghostscript git; do
+          for p in build-essential binutils pkg-config libglib2.0-dev libicu-dev git; do
             status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
             [[ "$status" == 'install ok installed' ]] || missing+=("$p")
           done
@@ -58,18 +58,17 @@ jobs:
           deps=$(dpkg-deb -f "${native_debs[0]}" Depends)
           if [[ -n "$deps" ]]; then dpkg-checkbuilddeps -d "$deps" /dev/null; fi
           dpkg --force-not-root --force-depends --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
-          package=$(jq -r '"infiltrator-" + (.repository | ascii_downcase)' SOURCE-MANIFEST.json)
+          . common/tools/temporal-metadata.sh
+          package="infiltrator-${repository,,}"
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Status}' "$package")" = 'install ok installed'
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Version}' "$package")" = "$(cat VERSION)+native1"
-          name=$(jq -r '.name' SOURCE-MANIFEST.json)
-          repo=$(jq -r '.repository' SOURCE-MANIFEST.json)
+          repo=$repository
           test -f "$native_work/root/System/Resources/Clocks/$name.so"
           test -f "$native_work/root/System/Resources/Documentation/$repo.pdf"
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-PGO}' "$package")" = 'trained-two-pass'
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-Resource-SHA256}' "$package")" = "$(sha256sum "$native_work/root/System/Resources/Clocks/$name.so" | cut -d' ' -f1)"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
-          jq -n --arg sha "$GITHUB_SHA" --arg version "$(cat VERSION)" --arg name "$name" --slurpfile assets <(for f in dist/*.deb dist/*.run; do jq -n --arg file "$(basename "$f")" --arg hash "$(sha256sum "$f" | cut -d' ' -f1)" '{($file):$hash}'; done | jq -s 'add') \
-            '{commit:$sha,version:$version,name:$name,assets:$assets[0]}' > dist/contract.json
+          bash common/tools/temporal-contract.sh > dist/contract.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: provider-qualified-${{ github.sha }}

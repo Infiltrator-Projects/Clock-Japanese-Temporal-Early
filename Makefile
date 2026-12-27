@@ -4,10 +4,11 @@
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 BUILD_DIR ?= build
+PROVIDER_REPOSITORY := Clock-Japanese-Temporal-Early
 RESOURCE_NAME := Early Edo Japanese Temporal Clock
 COMMON_DIR := common
-COMMON_REVISION := 6a554d6a010f3ee2c33b9d7002713f945d5033d9
-COMMON_VERSION := 1.19.91
+COMMON_REVISION := d86d4861c71677421f9e2ce2eb9899d02f3164ed
+COMMON_VERSION := 1.19.98
 COMMON_BUILD_DIR := $(abspath $(BUILD_DIR))/common
 COMMON_ARCHIVE := $(COMMON_BUILD_DIR)/libinfiltratr-common.a
 DEPENDENCIES := 
