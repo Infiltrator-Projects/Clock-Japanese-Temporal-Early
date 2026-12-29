@@ -18,12 +18,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           submodules: recursive
-      - name: Install native build prerequisites
+      - name: Check native build prerequisites
         shell: bash
         run: |
           set -euo pipefail
           missing=()
-          for p in build-essential binutils pkg-config libglib2.0-dev libicu-dev git; do
+          for p in build-essential binutils pkg-config libglib2.0-dev git; do
             status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
             [[ "$status" == 'install ok installed' ]] || missing+=("$p")
           done
@@ -53,12 +53,24 @@ jobs:
           native_debs=("$native_work/debs"/*.deb)
           test "${#native_debs[@]}" -eq 1
           test -s "${native_debs[0]}"
+          . common/tools/temporal-metadata.sh
+          for candidate in "${deb[0]}" "${native_debs[0]}"; do
+            dpkg-deb -f "$candidate" Depends Pre-Depends > "$native_work/dependencies"
+            dpkg-deb -x "$candidate" "$native_work/payload-$(basename "$candidate")"
+            module="$native_work/payload-$(basename "$candidate")/System/Resources/Clocks/$name.so"
+            readelf -dW "$module" >> "$native_work/dependencies"
+            strings -a "$module" >> "$native_work/dependencies"
+            if grep -Ei 'libicu|icu-i18n|ucal_open|udat_format' "$native_work/dependencies"; then
+              echo "Unexpected ICU dependency in $candidate" >&2
+              exit 1
+            fi
+            echo "Verified clock without ICU in $(basename "$candidate")"
+          done
           dpkg-deb -e "${native_debs[0]}" "$native_work/control"
           for hook in preinst postinst prerm postrm triggers; do test ! -e "$native_work/control/$hook"; done
           deps=$(dpkg-deb -f "${native_debs[0]}" Depends)
           if [[ -n "$deps" ]]; then dpkg-checkbuilddeps -d "$deps" /dev/null; fi
           dpkg --force-not-root --force-depends --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
-          . common/tools/temporal-metadata.sh
           package="infiltrator-${repository,,}"
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Status}' "$package")" = 'install ok installed'
           test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Version}' "$package")" = "$(cat VERSION)+native1"

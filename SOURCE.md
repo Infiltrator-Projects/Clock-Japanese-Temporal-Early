@@ -20,14 +20,14 @@ Public Common ABI headers retain compatibility declarations. Those declarations 
 
 ## Build and check
 
-Use a C11 compiler, GNU Make and the pinned Common submodule. Development packages required by this copy: no GLib or ICU development dependency.
+Use a C11 compiler, GNU Make, pkg-config and the pinned Common submodule. This clock requires no ICU development package.
 
 ```sh
 make
 make check
 ```
 
-The build directly creates `build/Early Edo Japanese Temporal Clock.so`. ICU-backed providers retain the copied runtime ABI bridge and use the host's ICU/CLDR data. Independent release and installation tools are now copied into this repository; see `docs/PACKAGING.md`.
+The build directly creates `build/Early Edo Japanese Temporal Clock.so`. The clock calculates and formats time locally. See `docs/PACKAGING.md` for the release process.
 
 ## Recorded checks
 
