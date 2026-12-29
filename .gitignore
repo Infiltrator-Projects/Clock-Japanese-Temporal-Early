@@ -1,6 +1,3 @@
 /build/
-__pycache__/
-*.pyc
-
 /dist/
-__pycache__/
+/release/

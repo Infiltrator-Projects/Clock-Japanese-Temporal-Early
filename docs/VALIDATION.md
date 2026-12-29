@@ -1,24 +1,14 @@
-# Early Edo Japanese Temporal Clock — copy validation
+# Verification
 
-## Completed checks
+Run `make check` for the original fixtures, metadata, direct and Common calls, boundary regressions and 80,000 calls from eight threads. Run `make audit-authorities` for an additional 400-year Gregorian cycle. It samples two precision settings for each of 146,097 days and adds 160 edge cases. The separate reference checks the face. The timer test observes the output one millisecond before the proposed change and at the proposed deadline. When there is no solar event, the retry interval may expire without a visible change.
 
-- [x] Record Common 1.19.78 source revision `8d60662114e3052380f6f88ad3cacd9732ae7131` and original/copy file hashes.
-- [x] Copy the selected `japanese-temporal-early` provider and the supporting definitions and headers it needs; retain Common unchanged.
-- [x] Build the canonical `Early Edo Japanese Temporal Clock.so` independently with strict C11 warnings treated as errors.
-- [x] Verify metadata, callback ABI, stable identity, canonical name and the two exported entry points.
-- [x] Match the original provider across **608** applicable callback observations, including invalid inputs and boundaries.
-- [x] Retain **84** focused baseline fixtures; run them with `make check`.
-- [x] Pass Common's existing module tests against the complete copied resource set: 6 calendar tests and 16 clock tests.
+Run `make sanitise` to build a separate AddressSanitizer and UndefinedBehaviorSanitizer test module. The instrumented module is excluded from packages.
 
-The comparison verifies that splitting and copying the code preserved the existing behaviour. Model and historical-reference claims remain limited to [MODEL.md](MODEL.md) and the original evidence; these are not newly independently proved by comparing an implementation with its origin.
+Use `make release` with an empty dist directory and `make native-deb` to run the extended suite on the extracted packages. Pass the portable package first and the native package second to the isolated dpkg test.
 
-## Remaining qualification
+```sh
+version=$(cat VERSION)
+bash tools/lifecycle.sh dist/*_"$version"_amd64.deb dist/*_"$version"+native1_amd64.deb
+```
 
-- [ ] Add independent historical/reference evidence beyond the preserved model audit where required.
-- [ ] Qualify other compiler, operating-system, runtime and architecture baselines.
-- [ ] Add and qualify standalone release CI if independent releases are requested.
-- [ ] Create and test an independent package/installer, including upgrade/removal and any coordinated package ownership transition.
-- [ ] Test actual installed consumer discovery through the native resource directory.
-- [ ] Publish only artifacts from an explicitly qualified release state.
-
-No Common files are removed or modified by this copy. See [source record](../SOURCE.md) and [machine-readable results](../VALIDATION-RESULTS.json) for exact evidence and host limitations.
+Both checksum lists in this directory are build inputs. Review any changes to the provider, tests or guide before running `bash tools/refresh-inputs.sh`.

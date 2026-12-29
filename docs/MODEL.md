@@ -1,42 +1,19 @@
-# Early Edo Japanese Temporal Clock — computational and historical model
+# Reading the Early Edo Japanese Temporal Clock
 
-| Field | Value |
-| --- | --- |
-| Stable provider ID | `japanese-temporal-early` |
-| Resource kind | `clock` |
-| Canonical compiled name | `Early Edo Japanese Temporal Clock.so` |
-| Intended installation | `/System/Resources/Clocks/Early Edo Japanese Temporal Clock.so` |
+Dawn is 36 ordinary minutes before computed sunrise and dusk 36 minutes after computed sunset. Day periods are U (6 bells), Tatsu (5), Mi (4), Uma (9), Hitsuji (8), Saru (7). Night periods are Tori (6), Inu (5), I (4), Ne (9), Ushi (8), Tora (7).
 
-## Maintained model
+If the model's sunrise and sunset are 06:00 and 18:00 apparent solar time, dawn and dusk are 05:24 and 18:36. Each daylight toki is 132 minutes, so the transition from U to Tatsu is 07:36. Each night toki is 108 minutes.
 
-Pre-Kansei Edo seasonal toki/bell hours: dawn 36 minutes before sunrise and dusk 36 minutes after sunset, using a 0.833° sunrise/sunset model.
+## Calculation
 
-## Historical scope / fidelity limitation
+Use solar declination and a 0.833-degree horizon correction to compute sunrise/sunset in apparent solar coordinates. Extend the day by 2160 seconds on each side, reject boundaries at or beyond midnight, then divide each day/night span into six. Render the localised branch and bell count and schedule the next visible boundary.
 
-**Implemented interpretation:** Early Edo Japanese seasonal clock.
+## Limits
 
-**Fidelity boundary:** Different boundary from late Edo model; reconstruction from modern astronomy.
+No seconds subdivisions are offered. Requires valid latitude and longitude. Impossible crossings or invalid extended day boundaries produce N/A. The calculations are a modern reconstruction and not observations of an individual historical instrument. The solar model assumes an idealised sea-level horizon and standard depression. Local terrain and weather are not modelled.
 
-This is an account of the implemented model, not a claim that a particular mathematical projection was observed or officially used in every historical period. Where the source model uses approximations, retrospective continuation or external ICU/CLDR authorities, that distinction must remain explicit.
+## Background
 
-## Observable behaviour
+The early Edo profile represents the pre-Kansei Japanese dawn/dusk convention. It differs from the later model based on a specified solar depression angle, even though both use the same branch/bell sequence.
 
-The clock owns both its notation and next-visible-tick scheduling. Its output needs valid geographic coordinates; missing/invalid coordinates are unavailable, not an implicit Greenwich location. Undefined solar crossings at extreme latitudes must be reported as unavailable rather than invented.
-
-## Unsupported inputs and reproducibility
-
-Missing providers are unavailable; consumers must not substitute a different provider with a similar name. Malformed or out-of-range inputs must return an explicit failure without modifying outputs. Module metadata must convey its true ID and kind, independent of filename ordering.
-
-## Provenance
-
-The model and boundary above are documented from the current resource build map, Calendar model matrix and Common historical-fidelity audit. Independent qualification and unresolved limitations are now recorded in [the forensic audit](FORENSIC-AUDIT.md).
-
-- [Libraries/Common temporal sources](https://github.com/Infiltrator-Projects/Libraries/tree/main/resources/temporal)
-- [Current canonical build catalogue](https://github.com/Infiltrator-Projects/Libraries/blob/main/resources/temporal/Makefile)
-- [Calendar chronology and clock models](https://github.com/Infiltrator-Projects/Calendar/blob/main/docs/MODELS.md)
-- [Historical fidelity audit](https://github.com/Infiltrator-Projects/Libraries/blob/main/docs/TEMPORAL_HISTORICAL_FIDELITY.md)
-- [Temporal discovery and executable provider ABI](https://github.com/Infiltrator-Projects/Libraries/blob/main/docs/TEMPORAL_PROVIDERS.md)
-
-## Source provenance
-
-The original Common 1.19.78 extraction is historical evidence. Current builds use the authoritative pinned Common submodule. See [source record](../SOURCE.md) and [recorded results](../VALIDATION-RESULTS.json). The operational model, worked examples and limitations are maintained in [GUIDE.json](GUIDE.json).
+The model is implemented in [clock.hpp](../src/clock.hpp) and checked separately in [reference.hpp](../tests/reference.hpp).

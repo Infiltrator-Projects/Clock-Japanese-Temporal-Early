@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Immutable source downloader. The default builds and installs a native DEB.
+set -euo pipefail
+readonly revision='@REVISION@' pin='@COMMON@' version='@VERSION@'
+readonly url=https://github.com/Infiltrator-Projects/Clock-Japanese-Temporal-Early.git
+profile=aggressive
+output=''
+jobs=$(nproc 2>/dev/null || echo 2)
+if ((jobs > 8)); then jobs=8; fi
+build_only=0
+system=0
+while (($#)); do
+    case $1 in
+        --profile) profile=${2:?missing profile}; shift 2;;
+        --output) output=${2:?missing directory}; shift 2;;
+        --jobs) jobs=${2:?missing job count}; shift 2;;
+        --build-only) build_only=1; shift;;
+        --system-package-mode) system=1; shift;;
+        --help|-h)
+            echo "Early Edo Japanese Temporal Clock $version"
+            echo 'Options  --profile aggressive|native|portable  --jobs N  --system-package-mode'
+            echo 'Use --build-only --output DIRECTORY to build without installing anything.'
+            exit 0;;
+        *) echo "Unknown option $1" >&2; exit 2;;
+    esac
+done
+[[ $jobs =~ ^[1-9][0-9]*$ && $profile =~ ^(aggressive|native|portable)$ ]] || exit 2
+if ((build_only)); then
+    [[ -n $output ]] || { echo '--build-only requires --output' >&2; exit 2; }
+    mkdir -p "$output"
+    output=$(realpath "$output")
+elif ((EUID == 0 && !system)); then
+    echo 'Use an ordinary account or --system-package-mode' >&2
+    exit 2
+fi
+admin=()
+if ((EUID != 0 && !build_only)); then admin=(sudo --); fi
+required=(git gcc g++ make readelf nm strip strings dpkg dpkg-deb sha256sum)
+missing=()
+for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
+if ((${#missing[@]})); then
+    printf 'Missing build tools  %s\n' "${missing[*]}" >&2
+    if ((build_only)); then exit 1; fi
+    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 update
+    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential binutils git
+fi
+for tool in "${required[@]}"; do command -v "$tool" >/dev/null; done
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+git init -q "$work/src"
+cd "$work/src"
+git remote add origin "$url"
+git fetch -q --depth=1 origin "$revision"
+git checkout -q --detach FETCH_HEAD
+[[ $(git rev-parse HEAD) == "$revision" && $(git rev-parse HEAD:common) == "$pin" && $(<VERSION) == "$version" ]]
+[[ $(git config -f .gitmodules --get submodule.common.url) == https://github.com/Infiltrator-Projects/Libraries.git ]]
+git submodule update --init --depth 1 -- common
+[[ $(git -C common rev-parse HEAD) == "$pin" ]]
+export MAKEFLAGS="-j$jobs"
+bash tools/package.sh "$profile" "$work/debs"
+debs=("$work/debs"/*.deb)
+[[ ${#debs[@]} == 1 && -s ${debs[0]} ]]
+if ((build_only)); then
+    install -m644 "${debs[0]}" "$output/"
+else
+    "${admin[@]}" dpkg --install "${debs[0]}"
+fi

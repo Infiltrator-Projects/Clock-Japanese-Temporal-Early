@@ -1,35 +1,74 @@
 {
-  "source_revision": "8d60662114e3052380f6f88ad3cacd9732ae7131",
-  "source_version": "1.19.78",
-  "date": "2026-10-27",
-  "platform": "Linux-6.18.55-x86_64-with-glibc2.39",
-  "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0",
-  "independent_source_build": true,
-  "strict_c11_warnings_as_errors": true,
-  "common_checkout_or_archive_required_by_build": false,
-  "comparison": {
-    "repository": "Clock-Japanese-Temporal-Early",
-    "compared_observations": 608,
-    "retained_fixtures": 84,
-    "exports": [
-      "infiltratr_temporal_clock_provider_v1",
-      "infiltratr_temporal_resource_metadata_v1"
-    ],
-    "abi_identical": true,
-    "behaviour_identical": true
-  },
-  "original_module_suites_against_copied_binaries": [
-    {
-      "suite": "test-calendars",
-      "exit": 0,
-      "passed_tests": 6
-    },
-    {
-      "suite": "test-clocks",
-      "exit": 0,
-      "passed_tests": 16
-    }
+  "repository": "Clock-Japanese-Temporal-Early",
+  "version": "1.0.15",
+  "baseline": "f46cb7c0823e222b5fba42cb677cd54f8ca19971",
+  "common": "d86d4861c71677421f9e2ce2eb9899d02f3164ed",
+  "old_deb_sha256": "979df4cf9dcd442122fcb6a3087e0974873e84f5d60b8342f847df15ddb329bd",
+  "old_so_sha256": "e3bbe959a06340367ac9d05715d811dbfe22b5e7d401a75bde8ff44b42b646d1",
+  "portable_so_sha256": "b79522931b253be51ca7445cc5805c3fa33eca36018e27a26218a892b720f3f9",
+  "native_so_sha256": "49eb5f6ba1c01d5b2fb0421f6b34de0e9c20821a0b33582d5283736034c703eb",
+  "host": "Linux x86-64, GCC 14.2.0",
+  "reference_cases": 84,
+  "accuracy_cases": 80,
+  "model_readings": 292354,
+  "refresh_checks": 292354,
+  "concurrent_calls": 80000,
+  "failed_capacities": 1140,
+  "sanitisers": [
+    "AddressSanitizer",
+    "UndefinedBehaviorSanitizer"
   ],
-  "common_modified": false,
-  "limitation": "These checks qualify the source copy on the recorded Linux host. No new historical audit, cross-platform release, installer, package handover, or release artifact is claimed."
+  "local_leak_detection": "disabled under ptrace",
+  "module_bytes": {
+    "original": 26760,
+    "portable": 21696,
+    "native": 21696
+  },
+  "benchmark": {
+    "clock": "CLOCK_THREAD_CPUTIME_ID",
+    "batches": 15,
+    "calls_per_batch": 1600,
+    "portable": [
+      {
+        "case": "format-coarse",
+        "base_ns": "10909.93",
+        "new_ns": "415.59",
+        "speedup": "26.25",
+        "base_min": "6463.19",
+        "base_max": "17211.22",
+        "new_min": "331.46",
+        "new_max": "5759.10"
+      },
+      {
+        "case": "format-fine",
+        "base_ns": "9162.07",
+        "new_ns": "354.13",
+        "speedup": "25.87",
+        "base_min": "5901.03",
+        "base_max": "17173.00",
+        "new_min": "270.90",
+        "new_max": "5525.07"
+      },
+      {
+        "case": "timer-coarse",
+        "base_ns": "193751.13",
+        "new_ns": "65242.75",
+        "speedup": "2.97",
+        "base_min": "113763.89",
+        "base_max": "277873.78",
+        "new_min": "33364.85",
+        "new_max": "93847.52"
+      },
+      {
+        "case": "timer-fine",
+        "base_ns": "152667.02",
+        "new_ns": "46811.44",
+        "speedup": "3.26",
+        "base_min": "116005.04",
+        "base_max": "202176.44",
+        "new_min": "35182.72",
+        "new_max": "77241.76"
+      }
+    ]
+  }
 }

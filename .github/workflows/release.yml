@@ -1,85 +1,54 @@
-name: Qualify and publish native clock resource
+name: Qualify and publish Early Edo Japanese Temporal Clock
 on:
   push:
-    branches: [main]
+    branches: [main, 'rewrite/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: provider-release-${{ github.ref }}
+  group: clock-japanese-temporal-early-${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   qualify:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Linux, X64, linux-native]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           submodules: recursive
-      - name: Check native build prerequisites
+          persist-credentials: false
+      - name: Check Linux toolchain and source identities
         shell: bash
         run: |
           set -euo pipefail
-          missing=()
-          for p in build-essential binutils pkg-config libglib2.0-dev git; do
-            status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
-            [[ "$status" == 'install ok installed' ]] || missing+=("$p")
+          for tool in gcc g++ make git nm readelf strip dpkg dpkg-deb sha256sum; do
+            command -v "$tool"
           done
-          if ((${#missing[@]})); then
-            printf '::error::Missing native prerequisites: %s\n' "${missing[*]}" >&2
-            exit 1
-          fi
-      - name: Forbid Python source and validate native artefacts
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
+          [[ $(git rev-parse HEAD:common) == "$(git -C common rev-parse HEAD)" ]]
+          [[ -z $(git ls-files '*.py') ]]
+          git diff --exit-code
+      - name: Build portable module, check ABI and qualify release inputs
+        run: make -j4 release
+      - name: Build using the exact network installer and verify both packages
         shell: bash
         run: |
           set -euo pipefail
-          if find . -name '*.py' -not -path './common/*' | grep -q .; then echo 'Python code prohibited in clocks' >&2; exit 1; fi
-          bash common/clock-tools/build.sh release
-          deb=(dist/*.deb)
-          bash common/clock-tools/check-package.sh "${deb[0]}" portable
-          helper=common/clock-tools/check-upgrade.sh
-          grep -Fxq "((EUID==0)) || { echo 'Needs root for isolated dpkg ownership check' >&2;exit 1; }" "$helper"
-          grep -Fq 'dpkg=(dpkg --root "$work/system")' "$helper"
-          source=$(sed '/^((EUID==0)) || { echo .*Needs root for isolated dpkg ownership check/d; s/dpkg --root /dpkg --force-not-root --log=\/dev\/null --root /g' "$helper")
-          bash -c "$source" "$helper" "${deb[0]}"
-          run=(dist/*.run)
-          "$(realpath "${run[0]}")" --help
-          native_work=$(mktemp -d "$RUNNER_TEMP/native-resource.XXXXXX")
-          trap 'rm -rf "$native_work"' EXIT
-          mkdir -p "$native_work/debs" "$native_work/root" "$native_work/control"
-          "$(realpath "${run[0]}")" --profile aggressive --system-package-mode --build-only --output "$native_work/debs"
-          native_debs=("$native_work/debs"/*.deb)
-          test "${#native_debs[@]}" -eq 1
-          test -s "${native_debs[0]}"
-          . common/tools/temporal-metadata.sh
-          for candidate in "${deb[0]}" "${native_debs[0]}"; do
-            dpkg-deb -f "$candidate" Depends Pre-Depends > "$native_work/dependencies"
-            dpkg-deb -x "$candidate" "$native_work/payload-$(basename "$candidate")"
-            module="$native_work/payload-$(basename "$candidate")/System/Resources/Clocks/$name.so"
-            readelf -dW "$module" >> "$native_work/dependencies"
-            strings -a "$module" >> "$native_work/dependencies"
-            if grep -Ei 'libicu|icu-i18n|ucal_open|udat_format' "$native_work/dependencies"; then
-              echo "Unexpected ICU dependency in $candidate" >&2
-              exit 1
-            fi
-            echo "Verified clock without ICU in $(basename "$candidate")"
-          done
-          dpkg-deb -e "${native_debs[0]}" "$native_work/control"
-          for hook in preinst postinst prerm postrm triggers; do test ! -e "$native_work/control/$hook"; done
-          deps=$(dpkg-deb -f "${native_debs[0]}" Depends)
-          if [[ -n "$deps" ]]; then dpkg-checkbuilddeps -d "$deps" /dev/null; fi
-          dpkg --force-not-root --force-depends --log="$native_work/dpkg.log" --root "$native_work/root" --install "${native_debs[0]}"
-          package="infiltrator-${repository,,}"
-          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Status}' "$package")" = 'install ok installed'
-          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${Version}' "$package")" = "$(cat VERSION)+native1"
-          repo=$repository
-          test -f "$native_work/root/System/Resources/Clocks/$name.so"
-          test -f "$native_work/root/System/Resources/Documentation/$repo.pdf"
-          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-PGO}' "$package")" = 'trained-two-pass'
-          test "$(dpkg-query --admindir "$native_work/root/var/lib/dpkg" -W -f='${X-Infiltrator-Resource-SHA256}' "$package")" = "$(sha256sum "$native_work/root/System/Resources/Clocks/$name.so" | cut -d' ' -f1)"
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
+          work=$(mktemp -d "$RUNNER_TEMP/japanese-temporal-early.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          portable=(dist/*.deb)
+          runs=(dist/*.run)
+          [[ ${#portable[@]} == 1 && ${#runs[@]} == 1 ]]
+          "${runs[0]}" --profile aggressive --build-only --system-package-mode --output "$work/debs"
+          native=("$work/debs"/*.deb)
+          [[ ${#native[@]} == 1 ]]
+          bash tools/check-package.sh "${native[0]}" aggressive build/portable/clock-contract
+          bash tools/lifecycle.sh "${portable[0]}" "${native[0]}"
+          make -j4 sanitise
           bash common/tools/temporal-contract.sh > dist/contract.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -87,10 +56,10 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
-    if: ${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+
   publish:
     needs: qualify
-    if: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, linux-native]
     timeout-minutes: 10
     permissions:

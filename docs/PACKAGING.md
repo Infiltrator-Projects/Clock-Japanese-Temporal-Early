@@ -1,18 +1,30 @@
-# Early Edo Japanese Temporal Clock packaging
+# Packaging and installation
 
-Version: `VERSION`. Package: `infiltrator-clock-japanese-temporal-early`.
+The package `infiltrator-clock-japanese-temporal-early` owns two files.
 
-`make release` creates two uploaded assets: a portable amd64 Debian package and a small text-only native network installer (`-native-installer.run`). GitHub supplies its automatic source ZIP separately. The installer fetches the exact provider revision and its pinned Common submodule, verifies their identities, builds locally and installs a native package; it embeds neither source archives nor binary payloads.
+- `/System/Resources/Clocks/Early Edo Japanese Temporal Clock.so`
+- `/System/Resources/Documentation/Clock-Japanese-Temporal-Early.pdf`
 
-The aggressive installer compiles twice with GCC: instrumentation and actual provider-ABI training, then `-O3`, the compiler's local CPU target, LTO and measured PGO. Missing profile data is a build failure. Copy-regression and model-accuracy checks run during training, on the final build and after stripping. Floating-point semantics are preserved; no fast-math flag is used. Calendar authority comparison remains a separate forensic audit because some published authorities intentionally disagree.
+Its `Replaces` field supports transfer from `infiltrator-calendar-resources`. Neither build has maintainer scripts or runtime package requirements. The existing Common static archive is a build input. The installed clock does not access it.
 
-The native package has version `VERSION+native1`; the generic release uses `VERSION`. Both own only `/System/Resources/Clocks/Early Edo Japanese Temporal Clock.so` and passive documentation under `/System/Resources/Documentation/Clock-Japanese-Temporal-Early.pdf`. No installer scripts, training code or source archive are installed. Debian package metadata records source revision, flags, PGO, package identity and the installed module's SHA-256. The package declares the minimum glibc version used by the module. Release checks inspect both Debian packages and their compiled clocks for ICU dependencies.
+| Target | Purpose |
+| --- | --- |
+| `make deb` | Portable amd64 with generic tuning, -O2 and LTO |
+| `make native-deb` | Host-specific code with -O3, LTO and two-pass profile feedback |
+| `make release` | Portable package and a text installer in an initially empty dist directory |
 
-`Replaces: infiltrator-calendar-resources` permits dpkg to transfer this provider's existing path from the old combined package without deleting the other providers. Removing this package removes its own module; removing a consumer does not. Reinstalling the legacy combined package is not the independent upgrade path; InfiltratorOS now installs the independent providers. Common's source implementation is preserved.
+## Native installer
 
-The release workflow installs and tests the exact native `.run` on Ubuntu 24.04, qualifies the two uploaded artifacts, stages a draft release, verifies every remotely uploaded byte, and publishes that draft. Published releases are immutable; product changes require advancing `VERSION`. A rerun for a superseded main commit does not publish.
+The installer retrieves and checks the exact source commit, the Common submodule URL and revision, and the version. The default `aggressive` profile instruments a disposable training executable. It performs 8,192 real callback calls before the provider is recompiled using measured execution counts. A missing profile fails the build. The `native` profile uses local CPU tuning without training. Both use the `+native1` version suffix. The `portable` profile creates a generic amd64 package.
 
-## Two-file native package
+With the development tools installed, the following command builds and validates a local package without installing anything.
 
-Only the clock .so and illustrated PDF are installed; build evidence resides
-in Debian X-Infiltrator control metadata. No BUILD-INFO or source files.
+```sh
+bash clock-japanese-temporal-early-1.0.15-native-installer.run --build-only --output ./packages
+```
+
+Normal installation runs from an ordinary account. It can use apt and sudo to provide missing build tools and install the resulting package. The operating system worker can supply `--system-package-mode`. Use `--jobs N` to choose build parallelism. The installer needs network access. The installed module works offline.
+
+## Release checks
+
+The workflow checks out the pinned revision and runs the generated installer against it. It checks the portable and native Debian payloads and installs them under a temporary dpkg root. It verifies ownership, file digests, upgrades and removal including transfer from the legacy package. Only a successful run on main can publish a release. The preview artifact includes the portable archive, the native installer and the machine-readable contract.
