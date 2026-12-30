@@ -3,7 +3,7 @@
 # Exercise real dpkg ownership changes without installing on the test host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. common/tools/temporal-metadata.sh
+. tools/metadata.sh
 portable=$(realpath "$1")
 native=$(realpath "$2")
 work=$(mktemp -d)

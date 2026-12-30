@@ -55,8 +55,6 @@ git fetch -q --depth=1 origin "$revision"
 git checkout -q --detach FETCH_HEAD
 [[ $(git rev-parse HEAD) == "$revision" && $(git rev-parse HEAD:common) == "$pin" && $(<VERSION) == "$version" ]]
 [[ $(git config -f .gitmodules --get submodule.common.url) == https://github.com/Infiltrator-Projects/Libraries.git ]]
-git submodule update --init --depth 1 -- common
-[[ $(git -C common rev-parse HEAD) == "$pin" ]]
 export MAKEFLAGS="-j$jobs"
 bash tools/package.sh "$profile" "$work/debs"
 debs=("$work/debs"/*.deb)

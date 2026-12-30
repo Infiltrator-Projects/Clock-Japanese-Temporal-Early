@@ -1,3 +1,5 @@
+> These timings describe a prior release. For the current workload see the [benchmark procedure](reference/REBUILD.md).
+
 # Early Edo Japanese Temporal Clock on Linux x86-64
 
 The released C 1.0.14 module occupied 26,760 bytes. The stripped C++20 1.0.15 portable module occupies 21,696 bytes, a reduction of 18.9%. The trained native module occupies 21,696 bytes on this host. Both builds have zero dynamic imports and zero required libraries.

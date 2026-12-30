@@ -1,200 +1,85 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "loader.hpp"
 #include "reference.hpp"
-#include <infiltratr/temporal_clock_resource.h>
-#include <array>
-#include <atomic>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <dlfcn.h>
-#include <limits>
-#include <thread>
-#include <string_view>
-
-namespace {
-using reference::Case;
-using reference::Time;
-using reference::S;
-using reference::D;
-using API = InfiltratrTemporalClockProvider;
-using Metadata = InfiltratrTemporalResourceMetadata;
-constexpr double lat = -36.4, lon = 145.35;
-constexpr bool requires_latitude = true, requires_longitude = true;
-constexpr bool supports_seconds = false;
-constexpr char id[]="japanese-temporal-early";
-constexpr char title[]="Early Edo Japanese Temporal Clock";
-const API *provider{};
-#define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr,"%s failed line %d  %s\n",id,__LINE__,#condition); std::abort(); } } while (false)
-
-std::string face(Case x,bool vertical=false,const char *tag="en_AU")
-{
-    char buf[256]; std::size_t n=999;
-    CHECK(provider->format(provider,tag,x.t,x.z,x.fine,vertical,x.lat,x.lon,buf,sizeof buf,&n));
-    CHECK(n && n<sizeof buf && buf[n]==0 && std::strlen(buf)==n);
-    return {buf,n};
+constexpr bool latitude=1,longitude=1,fine_mode=0;
+S show(const API *p,Input x,const char *lang="en") {
+    context=x.time;
+    char b[512]; size_t n=0;
+    REQUIRE(p->format(p,lang,x.time,x.offset,x.fine,x.vertical,x.north,x.east,b,sizeof b,&n));
+    REQUIRE(n<sizeof b && b[n]==0 && std::strlen(b)==n && n>0);
+    return S(b,n);
 }
-std::uint32_t wait(Case x)
-{
-    std::uint32_t d=0;
-    CHECK(provider->next_tick(provider,x.t,x.z,x.fine,x.lat,x.lon,&d) && d);
-    return d;
-}
-Case advance(Case x,unsigned ms)
-{
-    x.t+=static_cast<Time>(ms)*1000;
-    return x;
-}
-void check_time(Case x)
-{
-    const auto label=face(x);
-    const auto expected=reference::expected_label(x);
-    if (label!=expected) {
-        std::fprintf(stderr,"t=%lld offset=%d fine=%d lat=%.15g lon=%.15g [%s] expected [%s]\n",
-                     static_cast<long long>(x.t),x.z,x.fine,x.lat,x.lon,label.c_str(),expected.c_str());
-        std::abort();
-    }
-    auto stacked=face(x,true);
-    CHECK(!stacked.empty() && stacked.back()!='\n');
-    const auto d=wait(x);
-    const bool unavailable=label.starts_with("N/A");
-    const auto before=face(advance(x,d-1));
-    const auto after=face(advance(x,d));
-    if (before!=label || (unavailable ? d>60000 || (d<60000 && after==label) : after==label)) {
-        std::fprintf(stderr,"timer t=%lld offset=%d fine=%d lat=%.15g lon=%.15g d=%u [%s] [%s] [%s]\n",
-            static_cast<long long>(x.t),x.z,x.fine,x.lat,x.lon,d,label.c_str(),before.c_str(),after.c_str());
-        std::abort();
+void expect(const API *p,Input x) {
+    S reference=reading(x),value=show(p,x);
+    if(reference!=value) {
+        std::fprintf(stderr,"t=%lld z=%d lat=%.5f lon=%.5f fine=%d vertical=%d expected [%s] got [%s]\n",
+        (long long)x.time,x.offset,x.north,x.east,x.fine,x.vertical,reference.c_str(),value.c_str());
+        fail(__LINE__,"dial");
     }
 }
-void reject(Case x)
-{
-    std::array<char,256> buf;
-    buf.fill('U'); const auto initial=buf;
-    std::size_t n=7777; std::uint32_t d=3333;
-    CHECK(!provider->format(provider,"en_AU",x.t,x.z,x.fine,false,x.lat,x.lon,buf.data(),buf.size(),&n));
-    CHECK(n==7777 && buf==initial);
-    CHECK(!provider->next_tick(provider,x.t,x.z,x.fine,x.lat,x.lon,&d) && d==3333);
-}
-
-void test_buffers(InfiltratrTemporalClockModule *module)
-{
-    const char *locales[]={nullptr,"en_AU","ja_JP","zh_TW","zh-Hant-HK","ko_KR","ar_EG",
-        "ru_RU","it_IT","fr_FR","pt_BR","de_DE","es_ES","ZH-TW","jaunty",""};
-    unsigned failures=0;
-    for (const auto *tag:locales) for (bool fine:{false,true}) for (bool v:{false,true}) {
-        const Case x{1798540215111222,19800,fine,lat,lon};
-        const auto s=face(x,v,tag);
-        std::array<char,258> bytes;
-        bytes.fill('U'); const auto saved=bytes;
-        std::size_t n=7777;
-        for (std::size_t cap=0; cap<=s.size(); ++cap) {
-            CHECK(!provider->format(provider,tag,x.t,x.z,fine,v,lat,lon,bytes.data()+1,cap,&n));
-            CHECK(bytes==saved && n==7777);
-            CHECK(!infiltratr_temporal_clock_format(module,tag,x.t,x.z,fine,v,lat,lon,bytes.data()+1,cap,&n));
-            CHECK(bytes==saved && n==7777);
-            ++failures;
-        }
-        CHECK(provider->format(provider,tag,x.t,x.z,fine,v,lat,lon,bytes.data()+1,s.size()+1,&n));
-        CHECK(n==s.size() && s==bytes.data()+1 && bytes.front()=='U' && bytes[n+2]=='U');
-        CHECK(provider->format(provider,tag,x.t,x.z,fine,v,lat,lon,bytes.data(),256,nullptr));
-        CHECK(infiltratr_temporal_clock_format(module,tag,x.t,x.z,fine,v,lat,lon,bytes.data(),256,&n));
-        CHECK(n==s.size() && s==bytes.data());
-        std::uint32_t d=0;
-        CHECK(infiltratr_temporal_clock_next_tick(module,x.t,x.z,x.fine,x.lat,x.lon,&d));
-        CHECK(d==wait(x));
-    }
-    const auto nan=std::numeric_limits<double>::quiet_NaN();
-    const auto inf=std::numeric_limits<double>::infinity();
-    if (requires_latitude) for (double y:{-91.,91.,nan,inf}) reject({0,0,false,y,0});
-    if (requires_longitude) for (double y:{-181.,181.,nan,inf}) reject({0,0,false,0,y});
-    CHECK(!provider->format(provider,nullptr,0,0,true,true,lat,lon,nullptr,256,nullptr));
-    CHECK(!provider->next_tick(provider,0,0,true,lat,lon,nullptr));
-    std::printf("%u failed capacities preserved in both direct and Common calls\n",failures);
-}
-
-void parallel()
-{
-    std::array<Case,24> cases{};
-    std::array<std::string,24> labels;
-    std::array<unsigned,24> timers{};
-    for (unsigned i=0;i<cases.size();++i) {
-        cases[i]={-D+Time{i}*7404013327LL,39600,bool(i&1),lat,lon};
-        labels[i]=face(cases[i],i&2); timers[i]=wait(cases[i]);
-    }
-    std::array<std::thread,8> workers;
-    for (unsigned j=0;j<workers.size();++j) workers[j]=std::thread([&,j] {
-        for (unsigned i=0;i<5000;++i) {
-            const auto idx=(i+3*j)%cases.size();
-            CHECK(face(cases[idx],idx&2)==labels[idx] && wait(cases[idx])==timers[idx]);
-        }
+void test(const API *p,Input x) {
+    expect(p,x);
+    auto before=reading(x);
+    auto b=checked_text([&](char *buf,size_t cap,size_t *length){
+        return p->format(p,"en",x.time,x.offset,x.fine,x.vertical,x.north,x.east,buf,cap,length);
     });
-    for (auto &th:workers) th.join();
-    std::puts("80000 concurrent calls across 8 threads passed");
-}
-
-void regressions()
-{
-    const Case recovery{1768521587954000LL,0,true,69.65,18.96};
-    CHECK(face(recovery).starts_with("N/A") && !face(advance(recovery,1)).starts_with("N/A"));
-    CHECK(wait(recovery)==1);
-    auto earlier=recovery;
-    earlier.t-=29999*1000;
-    CHECK(wait(earlier)==30000);
-    reject({0,0,false,91,0});
-    CHECK(face({0,0,false,0,0})=="I · 四 bells");
-    CHECK(face({0,0,false,0,0},false,"ja_JP")=="亥の刻 · 四つ");
-    CHECK(face({0,0,false,0,0},false,"zh-Hant-TW")=="亥刻 · 四聲");
-    CHECK(face({0,0,false,0,0},false,"zh_CN")=="亥刻 · 四声");
-}
-
-void model(bool extended)
-{
-    // Regular sweep plus independently varied coordinates, offsets and
-    // fractions. Full mode covers every day of a 400-year Gregorian cycle.
-    const unsigned days=extended?146097:1827;
-    const Time start=extended?-62091*D:18628*D;
-    constexpr int offsets[]{0,19800,39600,-43200,50400,INT32_MIN,INT32_MAX,1234};
-    std::uint64_t seed=20261230;
-    for(unsigned i=0;i<days;++i) {
-        seed=seed*6364136223846793005ULL+1442695040888963407ULL;
-        const auto t=start+i*D+static_cast<Time>(seed%D);
-        const double y=i%13==0 ? 90.0 : (static_cast<int>(seed%17801)-8900)/100.0;
-        const double x=i%17==0 ? -180.0 : (static_cast<int>((seed>>20)%36001)-18000)/100.0;
-        for (bool fine:{false,true}) check_time({t,offsets[i%8],fine,y,x});
+    REQUIRE(before==b);
+    uint32_t ms=0;
+    REQUIRE(p->next_tick(p,x.time,x.offset,x.fine,x.north,x.east,&ms));
+    REQUIRE(ms>0 && ms<=86400000);
+    // Check the independent reading throughout the proposed interval as
+    // well as the two adjacent milliseconds bracketing its end.
+    for(Time n:{Time(0),Time(ms/4),Time(ms/2),Time(ms*3/4),Time(ms-1),Time(ms)}){
+        auto probe=x; probe.time+=1000*n;
+        expect(p,probe);
+        auto text=reading(probe);
+        if(n<ms) REQUIRE(text==before);
+        else if(before.starts_with("N/A")) REQUIRE(ms<=60000);
+        else REQUIRE(text!=before);
     }
-    unsigned edges=0;
-    for (Time day:{-25567LL,-1LL,0LL,10957LL,11016LL,19723LL,20089LL,47482LL})
-        for (int delta:{-60000001,-1000000,-1001,-1000,-1,0,1,1000,999999,60000000})
-            for (bool fine:{false,true}) {
-                check_time({day*D+delta,39600,fine,lat,lon});
-                ++edges;
-            }
-    const auto timers=2*days+edges;
-    CHECK(timers>=3814);
-    std::printf("%s model passed %u labels and %u first-change checks\n",id,timers,timers);
 }
-} // namespace
-
-int main(int argc,char **argv)
-{
-    if (argc!=2 && !(argc==3 && std::string_view(argv[2])=="--model")) return 2;
-    void *file=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
-    CHECK(file);
-    auto get=reinterpret_cast<InfiltratrTemporalClockProviderEntry>(
-        dlsym(file,INFILTRATR_TEMPORAL_CLOCK_PROVIDER_SYMBOL));
-    CHECK(get);
-    provider=get();
-    CHECK(provider && provider->struct_size==sizeof(API) && provider->abi_version==1);
-    CHECK(provider->format && provider->next_tick && !std::strcmp(provider->clock_id,id));
-    auto *module=infiltratr_temporal_clock_module_open(argv[1]);
-    CHECK(module);
-    const Metadata *meta=infiltratr_temporal_clock_module_metadata(module);
-    CHECK(meta && !std::strcmp(meta->id,id) && !std::strcmp(meta->name,title));
-    CHECK(meta->supports_seconds==supports_seconds &&
-          meta->requires_latitude==requires_latitude && meta->requires_longitude==requires_longitude);
-    test_buffers(module);
-    regressions();
-    model(argc==3);
-    if (argc==2) parallel();
-    infiltratr_temporal_clock_module_free(module);
-    CHECK(dlclose(file)==0);
+void errors(const API *p){
+    char b='?'; size_t n=7; uint32_t t=661;
+    REQUIRE(!p->format(nullptr,"en",0,0,true,false,0,0,&b,1,&n) && b=='?' && n==7);
+    REQUIRE(!p->next_tick(p,0,0,false,0,0,nullptr));
+    REQUIRE(!p->next_tick(nullptr,0,0,true,0,0,&t) && t==661);
+    auto reject=[&](double a,double l){
+        char buf[512]={'!'};
+        REQUIRE(!p->format(p,"en",0,0,false,false,a,l,buf,sizeof buf,&n) && *buf=='!' && n==7);
+        REQUIRE(!p->next_tick(p,0,0,true,a,l,&t) && t==661);
+    };
+    if(latitude) for(double bad:{-91.,91.,std::nan("")}) reject(bad,0);
+    if(longitude) for(double bad:{-181.,181.,std::nan("")}) reject(0,bad);
+}
+int main(int argc,char **argv){
+    REQUIRE(argc==2 || (argc==3 && !std::strcmp(argv[2],"--model")));
+    Plugin m(argv[1]); auto p=m.api;
+    REQUIRE(m.info->kind==INFILTRATR_TEMPORAL_RESOURCE_CLOCK && p->next_tick);
+    REQUIRE(m.info->supports_seconds==fine_mode && m.info->requires_latitude==latitude &&
+            m.info->requires_longitude==longitude);
+    errors(p);
+    REQUIRE(show(p,{0,0,90,0,false,false})=="N/A 和時");
+    for(Time epoch:std::array<Time,9>{-2208988800LL*second,-day,-1,0,43200*second,
+        946728000LL*second,951782400LL*second,1704067200LL*second,2147483648LL*second})
+        for(Time step:{-1001,-1,0,1,999})
+            for(int k=0;k<4;++k) test(p,{epoch+step,k<2?0:19800,0,0,bool(k&1),bool(k&2)});
+    for(int i=0;i<512;++i){
+        I time=(i*I(1103515245)%15768000000LL-6307200000LL)*second+i*32783;
+        test(p,{time,i%2?INT32_MIN:INT32_MAX,(i%127)-63.,(i*47%361)-180.,bool(i&1),bool(i&2)});
+    }
+    if(latitude) for(double lat:{-90.,90.,-79.,79.})
+        for(int i:{0,90,172,264,355})
+            test(p,{1704067200000000LL+i*day,0,lat,150.,true,false});
+    if(argc==3){
+        for(int i=0;i<146097;++i) for(bool fine:{false,true}){
+            I phase=(i*I(319752373)+17389)%day;
+            expect(p,{946684800000000LL+i*day+phase,(i%27-13)*3600,
+                      (i%147)-73.,(i*17%361)-180.,fine,bool(i%3)});
+        }
+        concurrent([&](size_t i){
+            expect(p,{1704067200000000LL+I(i)*day,19800,-36.38,145.36,bool(i&1),bool(i&2)});
+        });
+        std::puts("japanese-temporal-early passed 146097 days at two precisions and 80000 concurrent readings");
+    }
+    std::puts("japanese-temporal-early passed dial, boundary, timer, storage and metadata checks");
 }

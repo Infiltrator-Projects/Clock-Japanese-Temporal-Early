@@ -5,7 +5,7 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
-. common/tools/temporal-metadata.sh
+. tools/metadata.sh
 profile=${1:?profile required}
 output=${2:?output path required}
 case $profile in
@@ -16,7 +16,7 @@ esac
 version=$(<VERSION)
 [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 revision=$(git rev-parse --verify HEAD)
-[[ $(bash common/clock-tools/source-revision.sh) == "$revision" ]]
+sha256sum -c --quiet docs/RELEASE.sha256
 git diff --quiet HEAD --ignore-submodules=none
 [[ $profile == portable ]] || version+='+native1'
 build="build/$profile"
@@ -31,7 +31,7 @@ manual="$root/System/Resources/Documentation/$repository.pdf"
 mkdir -p "$root/DEBIAN"
 install -Dm644 "$build/$name.so" "$lib"
 strip --strip-unneeded "$lib"
-bash common/clock-tools/guide.sh "$manual"
+install -Dm644 docs/GUIDE.pdf "$manual"
 bash tools/check-elf.sh "$lib"
 arch=$(dpkg --print-architecture)
 package="infiltrator-${repository,,}"

@@ -1,3 +1,5 @@
-# Early Edo Japanese Temporal Clock
+# Early Edo Japanese Temporal Clock documentation
 
-[Illustrated guide](GUIDE.pdf) · [Model](MODEL.md) · [Architecture](ARCHITECTURE.md) · [Forensic review](FORENSIC-AUDIT.md) · [Benchmarks](COMPARISON.md) · [Verification](VALIDATION.md) · [Packaging](PACKAGING.md)
+[Reference edition](reference/README.md) · [Independent reconstruction](reference/REBUILD.md) · [Coverage register](reference/COVERAGE.md) · [Illustrated guide](GUIDE.pdf)
+
+Earlier forensic, packaging and performance records describe the revisions on which they were produced. Use the reference edition for the current rules and qualification commands.

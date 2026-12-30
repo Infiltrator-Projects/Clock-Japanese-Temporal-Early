@@ -1,3 +1,5 @@
+> Historical record from an earlier revision. Its test paths, dependencies and results belong to that revision. See the [current reference and test scope](reference/COVERAGE.md).
+
 # Review of 1.0.14
 
 A rejected output leaves the buffer and length untouched. The timer wakes on the first valid millisecond after polar unavailability. The early Edo model keeps its fixed 36-minute extensions.

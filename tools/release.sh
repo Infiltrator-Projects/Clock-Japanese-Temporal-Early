@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. common/tools/temporal-metadata.sh
+. tools/metadata.sh
 version=$(<VERSION)
 source_rev=$(git rev-parse --verify HEAD)
 pin=$(git rev-parse HEAD:common)

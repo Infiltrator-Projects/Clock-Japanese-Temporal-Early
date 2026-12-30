@@ -11,7 +11,6 @@ COMMON_VERSION := 1.19.98
 PROFILE ?= portable
 BUILD_DIR ?= build
 OUT := $(BUILD_DIR)
-STATIC := $(OUT)/common/libinfiltratr-common.a
 NAME := $(OUT)/$(RESOURCE_NAME).so
 empty :=
 space := $(empty) $(empty)
@@ -20,7 +19,7 @@ HEADERS := $(wildcard src/*.hpp)
 OPTIONS := $(OUT)/.compile-options
 WARN := -Wall -Wextra -Wpedantic -Werror -Wshadow -Wformat=2
 COMMON_OPTS := -fPIC -flto -fvisibility=hidden -fstack-protector-strong -ffunction-sections -fdata-sections
-CPP := -std=c++20 -Icommon/include $(WARN)
+CPP := -std=c++20 -Iinterface $(WARN)
 LIB_CPP := $(CPP) -ffp-contract=off -fno-math-errno $(COMMON_OPTS) -ffreestanding -fno-rtti -fno-exceptions -finput-charset=UTF-8 -fexec-charset=UTF-8
 LINK := -nostdlib -shared -Wl,--version-script=exports.map,--gc-sections,-z,defs,-z,relro,-z,now
 CPU := $(shell uname -m)
@@ -39,43 +38,35 @@ PROFUSE := -fprofile-use="$(PGO_DIR)" -fprofile-correction -Werror=missing-profi
 all: $(MODULE)
 force:
 common-check:
-	@if [[ ! -f common/VERSION ]]; then git submodule update --init --depth 1 -- common; fi
-	@grep -Fxq "$(COMMON_VERSION)" common/VERSION
-	@if [[ -e common/.git ]]; then test "$$(git -C common rev-parse HEAD)" = "$(COMMON_REVISION)"; fi
-	@test ! -d include/infiltratr
+	@sha256sum -c --quiet tools/headers.sha256
 
-# A no-op build keeps timestamps. Compiler, target or flag changes invalidate
-# the archive as well as the provider. Common owns its own dependency graph.
 $(OPTIONS): force | common-check
 	@mkdir -p "$(OUT)"
 	@printf '%s\n' '$(CC) $(CXX) $(PROFILE) $(LIB_CPP) $(TUNE) $(LINK) $(COMMON_REVISION)' > "$@.new"
 	@if cmp -s "$@.new" "$@"; then rm "$@.new"; else mv "$@.new" "$@"; fi
-$(STATIC): force $(OPTIONS) Makefile | common-check
-	+$(MAKE) -C common $(if $(filter $(OPTIONS) Makefile,$?),-B) CC="$(CC)" \
-	  BUILD_DIR="$(abspath $(OUT)/common)" CFLAGS="$(COMMON_OPTS) $(TUNE)" all
 
-$(OUT)/provider.o: src/provider.cpp $(HEADERS) $(OPTIONS) $(STATIC) Makefile tests/train.cpp
+$(OUT)/provider.o: src/provider.cpp $(HEADERS) $(OPTIONS) $(wildcard interface/infiltratr/*.h) Makefile tests/train.cpp
 ifeq ($(PROFILE),aggressive)
 	rm -rf -- "$(PGO_DIR)"
 	mkdir -p "$(PGO_DIR)"
 	$(CXX) $(LIB_CPP) $(TUNE) $(PROFGEN) -c "$<" -o "$@"
 	$(CXX) $(CPP) -O2 -c tests/train.cpp -o "$(OUT)/train.o"
-	$(CXX) -flto $(TUNE) $(PROFGEN) "$(OUT)/train.o" "$@" "$(STATIC)" -o "$(OUT)/train"
+	$(CXX) -flto $(TUNE) $(PROFGEN) "$(OUT)/train.o" "$@" -o "$(OUT)/train"
 	"$(OUT)/train"
 	@test -n "$$(find "$(PGO_DIR)" -name '*provider*.gcda' -size +0c -print -quit)"
 endif
 	$(CXX) $(LIB_CPP) $(TUNE) $(if $(filter aggressive,$(PROFILE)),$(PROFUSE)) -MMD -MP -c "$<" -o "$@"
 -include $(OUT)/provider.d
 
-$(MODULE): $(OUT)/provider.o $(STATIC) exports.map tools/check-elf.sh Makefile
+$(MODULE): $(OUT)/provider.o exports.map tools/check-elf.sh Makefile
 	$(CXX) $(TUNE) -flto $(if $(filter aggressive,$(PROFILE)),$(PROFUSE)) $(LINK) \
-	    "$<" "$(STATIC)" -o "$@"
+	    "$<" -o "$@"
 	bash tools/check-elf.sh "$@"
 
-$(OUT)/clock-contract: tests/clock-contract.cpp tests/reference.hpp $(STATIC) $(OPTIONS) Makefile
-	$(CXX) $(CPP) -O2 "$<" "$(STATIC)" -ldl -pthread -lm -o "$@"
-$(OUT)/benchmark: tests/benchmark.cpp $(STATIC) $(OPTIONS) Makefile
-	$(CXX) $(CPP) -O2 "$<" "$(STATIC)" -ldl -pthread -lm -o "$@"
+$(OUT)/clock-contract: tests/clock-contract.cpp $(wildcard tests/*.hpp interface/infiltratr/*.h) $(OPTIONS) Makefile
+	$(CXX) $(CPP) -O2 "$<" -ldl -pthread -o "$@"
+$(OUT)/benchmark: tests/benchmark.cpp tests/loader.hpp $(OPTIONS) Makefile
+	$(CXX) $(CPP) -O2 "$<" -ldl -pthread -o "$@"
 
 .PHONY: verify-installed
 verify-installed: $(OUT)/clock-contract
@@ -106,8 +97,14 @@ clean:
 # Instrument a separate test module. It is never copied into a package.
 .PHONY: sanitise
 SAN := -ffp-contract=off -fno-math-errno -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
-sanitise: $(STATIC) $(HEADERS) src/provider.cpp tests/clock-contract.cpp
+sanitise: $(HEADERS) src/provider.cpp tests/clock-contract.cpp
 	$(CXX) $(CPP) $(SAN) -fPIC -fvisibility=hidden -fno-rtti -fno-exceptions -shared \
-	    src/provider.cpp "$(STATIC)" -Wl,--version-script=exports.map -o "$(OUT)/instrumented.so"
-	$(CXX) $(CPP) $(SAN) -no-pie tests/clock-contract.cpp "$(STATIC)" -ldl -pthread -lm -o "$(OUT)/sanitised"
+	    src/provider.cpp -Wl,--version-script=exports.map -o "$(OUT)/instrumented.so"
+	$(CXX) $(CPP) $(SAN) -no-pie tests/clock-contract.cpp -ldl -pthread -o "$(OUT)/sanitised"
 	"$(OUT)/sanitised" "$(abspath $(OUT))/instrumented.so"
+
+# For a clean implementation, accept a candidate independently of the source manifests.
+.PHONY: conformance
+conformance: $(OUT)/clock-contract
+	@test -n "$(TEST_MODULE)" && test -f "$(TEST_MODULE)"
+	"$<" "$(TEST_MODULE)" --model

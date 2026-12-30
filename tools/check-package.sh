@@ -5,10 +5,17 @@ cd "$(dirname "$0")/.."
 deb=$(realpath "$1")
 profile=$2
 contract=$3
-. common/tools/temporal-metadata.sh
-# Keep the family's package checks. Then repeat provider-specific qualification
-# on the bytes actually extracted from the finished Debian archive.
-bash common/clock-tools/check-package.sh "$deb" "$profile"
+. tools/metadata.sh
+version=$(<VERSION)
+[[ $profile == portable ]] || version+='+native1'
+[[ $(dpkg-deb -f "$deb" Package) == "infiltrator-${repository,,}" ]]
+[[ $(dpkg-deb -f "$deb" Version) == "$version" ]]
+[[ $(dpkg-deb -f "$deb" X-Infiltrator-Native-Profile) == "$profile" ]]
+[[ $(dpkg-deb -f "$deb" X-Infiltrator-Source-Revision) == "$(git rev-parse HEAD)" ]]
+[[ $(dpkg-deb -f "$deb" X-Infiltrator-LTO) == enabled ]]
+pgo=disabled
+[[ $profile != aggressive ]] || pgo=trained-two-pass
+[[ $(dpkg-deb -f "$deb" X-Infiltrator-PGO) == "$pgo" ]]
 [[ -z $(dpkg-deb -f "$deb" Depends) && -z $(dpkg-deb -f "$deb" Pre-Depends) ]]
 [[ $(dpkg-deb -f "$deb" Architecture) == "$(dpkg --print-architecture)" ]]
 [[ $(dpkg-deb -f "$deb" X-Infiltrator-Common-Revision) == "$(git rev-parse HEAD:common)" ]]
@@ -18,6 +25,10 @@ dpkg-deb -R "$deb" "$work"
 [[ -z $(find "$work" ! -type d ! -type f -print -quit) ]]
 [[ $(find "$work/DEBIAN" -mindepth 1 -printf '%P\n') == control ]]
 so="$work/System/Resources/Clocks/$name.so"
+[[ $(find "$work/System" -type f | wc -l) == 2 ]]
+cmp docs/GUIDE.pdf "$work/System/Resources/Documentation/$repository.pdf"
+[[ $(stat -c %a "$so") == 644 ]]
+[[ $(dpkg-deb -f "$deb" X-Infiltrator-Resource-SHA256) == "$(sha256sum "$so" | cut -d' ' -f1)" ]]
 bash tools/check-elf.sh "$so"
 # Check for ICU, including strings that a dynamic loader
 # could use even in the absence of a DT_NEEDED record.
