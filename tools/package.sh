@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The clock's ELF has no NEEDED entries, so the package also has no Depends.
-# Compiler tools and the Common consumer are confined to the build tree.
+# The ABI test client runs only during qualification.
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."

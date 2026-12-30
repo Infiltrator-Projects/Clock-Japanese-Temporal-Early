@@ -34,7 +34,7 @@ void test(const API *p,Input x) {
         expect(p,probe);
         auto text=reading(probe);
         if(n<ms) REQUIRE(text==before);
-        else if(before.starts_with("N/A")) REQUIRE(ms<=60000);
+        else if(before.starts_with("N/A")) REQUIRE(ms<=60000 && (ms==60000 || text!=before));
         else REQUIRE(text!=before);
     }
 }
@@ -51,6 +51,8 @@ void errors(const API *p){
     if(latitude) for(double bad:{-91.,91.,std::nan("")}) reject(bad,0);
     if(longitude) for(double bad:{-181.,181.,std::nan("")}) reject(0,bad);
 }
+#include "regression.hpp"
+
 int main(int argc,char **argv){
     REQUIRE(argc==2 || (argc==3 && !std::strcmp(argv[2],"--model")));
     Plugin m(argv[1]); auto p=m.api;
@@ -58,6 +60,7 @@ int main(int argc,char **argv){
     REQUIRE(m.info->supports_seconds==fine_mode && m.info->requires_latitude==latitude &&
             m.info->requires_longitude==longitude);
     errors(p);
+    regression(p,argc==3);
     REQUIRE(show(p,{0,0,90,0,false,false})=="N/A 和時");
     for(Time epoch:std::array<Time,9>{-2208988800LL*second,-day,-1,0,43200*second,
         946728000LL*second,951782400LL*second,1704067200LL*second,2147483648LL*second})

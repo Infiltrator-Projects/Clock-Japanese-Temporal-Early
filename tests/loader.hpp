@@ -44,7 +44,7 @@ public:
         REQUIRE(api->clock_id && !std::strcmp(info->id,api->clock_id));
         REQUIRE(api->format);
     }
-    ~Plugin(){dlclose(handle);}
+    ~Plugin(){REQUIRE(dlclose(handle)==0);}
     Plugin(const Plugin&)=delete;
     Plugin& operator=(const Plugin&)=delete;
 };
@@ -59,7 +59,7 @@ template<class F> std::string checked_text(F write) {
     REQUIRE(text.find('\0')==std::string::npos);
     bytes.fill('!');
     auto pristine=bytes;
-    for (auto cap : {size_t{0},n}) {
+    for (size_t cap=0; cap<=n; ++cap) {
         size_t old=1122;
         REQUIRE(!write(bytes.data()+1,cap,&old) && old==1122 && bytes==pristine);
         REQUIRE(!write(nullptr,cap+1,&old) && old==1122);

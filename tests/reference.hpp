@@ -27,7 +27,7 @@ constexpr Real rad=std::numbers::pi_v<Real>/180;
 struct Solar {Real equation,delta;};
 Solar sun(Time days, Real fraction) {
     using namespace std::chrono;
-    sys_days now{std::chrono::days{days}};
+    sys_days now{std::chrono::days{10957+mod(days-10957,146097)}};
     auto y=year_month_day(now).year();
     auto start=sys_days(y/January/1),end=sys_days((y+years{1})/January/1);
     Real g=360*rad*((now-start).count()+fraction-0.5L)/(end-start).count();

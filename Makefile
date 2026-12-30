@@ -98,6 +98,7 @@ clean:
 .PHONY: sanitise
 SAN := -ffp-contract=off -fno-math-errno -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
 sanitise: $(HEADERS) src/provider.cpp tests/clock-contract.cpp
+	@mkdir -p "$(OUT)"
 	$(CXX) $(CPP) $(SAN) -fPIC -fvisibility=hidden -fno-rtti -fno-exceptions -shared \
 	    src/provider.cpp -Wl,--version-script=exports.map -o "$(OUT)/instrumented.so"
 	$(CXX) $(CPP) $(SAN) -no-pie tests/clock-contract.cpp -ldl -pthread -o "$(OUT)/sanitised"
