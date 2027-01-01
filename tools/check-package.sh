@@ -8,7 +8,7 @@ contract=$3
 . tools/metadata.sh
 version=$(<VERSION)
 [[ $profile == portable ]] || version+='+native1'
-[[ $(dpkg-deb -f "$deb" Package) == "infiltrator-${repository,,}" ]]
+[[ $(dpkg-deb -f "$deb" Package) == "${repository,,}" ]]
 [[ $(dpkg-deb -f "$deb" Version) == "$version" ]]
 [[ $(dpkg-deb -f "$deb" X-Infiltrator-Native-Profile) == "$profile" ]]
 [[ $(dpkg-deb -f "$deb" X-Infiltrator-Source-Revision) == "$(git rev-parse HEAD)" ]]
@@ -16,7 +16,7 @@ version=$(<VERSION)
 pgo=disabled
 [[ $profile != aggressive ]] || pgo=trained-two-pass
 [[ $(dpkg-deb -f "$deb" X-Infiltrator-PGO) == "$pgo" ]]
-[[ -z $(dpkg-deb -f "$deb" Depends) && -z $(dpkg-deb -f "$deb" Pre-Depends) ]]
+[[ -z $(dpkg-deb -f "$deb" Depends Pre-Depends Recommends Suggests Enhances Provides Conflicts Breaks) ]]
 [[ $(dpkg-deb -f "$deb" Architecture) == "$(dpkg --print-architecture)" ]]
 [[ $(dpkg-deb -f "$deb" X-Infiltrator-Common-Revision) == "$(git rev-parse HEAD:common)" ]]
 work=$(mktemp -d)

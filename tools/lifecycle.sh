@@ -9,7 +9,7 @@ native=$(realpath "$2")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 root=$work/root
-pkg="infiltrator-${repository,,}"
+pkg="${repository,,}"
 mod="System/Resources/Clocks/$name.so"
 pdf="System/Resources/Documentation/$repository.pdf"
 version=$(<VERSION)

@@ -16,7 +16,7 @@ commit=${GITHUB_SHA:?}
 version=$(<VERSION)
 slug=${repository,,}
 [[ ${GITHUB_REPOSITORY##*/} == "$repository" && $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
-expected_deb="infiltrator-${slug}_${version}_amd64.deb"
+expected_deb="${slug}_${version}_amd64.deb"
 expected_run="${slug}-${version}-native-installer.run"
 assets=("$expected_run" "$expected_deb")
 if [[ $expected_deb < $expected_run ]]; then assets=("$expected_deb" "$expected_run"); fi

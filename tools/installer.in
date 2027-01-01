@@ -41,11 +41,8 @@ missing=()
 for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
 if ((${#missing[@]})); then
     printf 'Missing build tools  %s\n' "${missing[*]}" >&2
-    if ((build_only)); then exit 1; fi
-    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 update
-    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential binutils git
+    exit 1
 fi
-for tool in "${required[@]}"; do command -v "$tool" >/dev/null; done
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 git init -q "$work/src"
