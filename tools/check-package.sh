@@ -24,11 +24,11 @@ trap 'rm -rf -- "$work"' EXIT
 dpkg-deb -R "$deb" "$work"
 [[ -z $(find "$work" ! -type d ! -type f -print -quit) ]]
 [[ $(find "$work/DEBIAN" -mindepth 1 -printf '%P\n') == control ]]
-so="$work/System/Resources/Clocks/$name.so"
-pdf="$work/System/Resources/Documentation/$repository.pdf"
+so="$work/System/Libraries/Clocks/$installed_name.so"
+pdf="$work/System/Resources/Manuals/Clocks/$installed_name.pdf"
 [[ $(find "$work" -path "$work/DEBIAN" -prune -o -type f -print | wc -l) == 2 ]]
 [[ -f $so && -f $pdf && $(head -c 5 "$pdf") == '%PDF-' && $(stat -c %a "$pdf") == 644 ]]
-[[ -z $(find "$work/System/Resources/Documentation" -mindepth 1 -type d -print -quit) ]]
+[[ -z $(find "$work/System/Resources/Manuals/Clocks" -mindepth 1 -type d -print -quit) ]]
 dpkg-deb --fsys-tarfile "$deb" | tar --numeric-owner -tvf - | awk '$2 != "0/0" { bad=1 } END { exit (bad || !NR) }'
 cmp docs/GUIDE.pdf "$pdf"
 [[ $(stat -c %a "$so") == 644 ]]

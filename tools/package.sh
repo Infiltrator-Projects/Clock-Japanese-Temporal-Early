@@ -26,8 +26,8 @@ output=$(realpath "$output")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 root=$work/root
-lib="$root/System/Resources/Clocks/$name.so"
-manual="$root/System/Resources/Documentation/$repository.pdf"
+lib="$root/System/Libraries/Clocks/$installed_name.so"
+manual="$root/System/Resources/Manuals/Clocks/$installed_name.pdf"
 mkdir -p "$root/DEBIAN"
 install -Dm644 "$build/$name.so" "$lib"
 strip --strip-unneeded "$lib"

@@ -33,8 +33,8 @@
   ],
   "runtime_dependencies": [],
   "installed_files": [
-    "/System/Resources/Clocks/Early Edo Japanese Temporal Clock.so",
-    "/System/Resources/Documentation/Clock-Japanese-Temporal-Early.pdf"
+    "/System/Libraries/Clocks/Early Edo Japanese Temporal.so",
+    "/System/Resources/Manuals/Clocks/Early Edo Japanese Temporal.pdf"
   ],
   "source_origin": "8d60662114e3052380f6f88ad3cacd9732ae7131"
 }

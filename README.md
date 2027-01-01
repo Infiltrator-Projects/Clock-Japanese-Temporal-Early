@@ -23,3 +23,7 @@ The portable resource is `build/Early Edo Japanese Temporal Clock.so`. Use `make
 ## Model boundary
 
 The two reconstructions differ seasonally because fixed added time and fixed solar altitude are different criteria. When no usable crossing exists print N/A 和時. Coordinate and time precision do not establish how an individual historical bell was struck.
+
+## Installed files
+
+The portable and native packages install `/System/Libraries/Clocks/Early Edo Japanese Temporal.so` and `/System/Resources/Manuals/Clocks/Early Edo Japanese Temporal.pdf`. The package identifier remains `clock-japanese-temporal-early`.

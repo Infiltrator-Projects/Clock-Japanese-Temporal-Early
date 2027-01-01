@@ -10,8 +10,8 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 root=$work/root
 pkg="${repository,,}"
-mod="System/Resources/Clocks/$name.so"
-pdf="System/Resources/Documentation/$repository.pdf"
+mod="System/Libraries/Clocks/$installed_name.so"
+pdf="System/Resources/Manuals/Clocks/$installed_name.pdf"
 version=$(<VERSION)
 db=(dpkg --force-not-root --log="$work/dpkg.log" --root="$root")
 query=(dpkg-query --admindir "$root/var/lib/dpkg")
@@ -25,7 +25,7 @@ Maintainer: Clock tests <test@localhost.invalid>
 Description: isolated test of ownership transfer
 CONTROL
 echo previous > "$work/legacy/$mod"
-echo other > "$work/legacy/System/Resources/Clocks/Other.so"
+echo other > "$work/legacy/System/Libraries/Clocks/Other.so"
 dpkg-deb --root-owner-group --build "$work/legacy" "$work/legacy.deb"
 "${db[@]}" --install "$work/legacy.deb"
 for pair in "portable:$portable" "aggressive:$native"; do
@@ -47,7 +47,7 @@ for pair in "portable:$portable" "aggressive:$native"; do
     [[ $(sha256sum "$root/$mod" | cut -d' ' -f1) == "$(dpkg-deb -f "$deb" X-Infiltrator-Resource-SHA256)" ]]
     make --no-print-directory -s verify-installed TEST_MODULE="$root/$mod"
 done
-other="$root/System/Resources/Clocks/Other.so"
+other="$root/System/Libraries/Clocks/Other.so"
 "${db[@]}" --remove "$pkg"
 [[ ! -e $root/$mod && ! -e $root/$pdf && $(<"$other") == other ]]
 "${db[@]}" --install "$portable"
