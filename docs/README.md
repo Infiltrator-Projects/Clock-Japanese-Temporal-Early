@@ -1,6 +1,6 @@
 # Early Edo Japanese Temporal Clock documentation
 
-[History and practice](HISTORY.md) begins on [page 14 of the manual](GUIDE.pdf#page=14). It includes a chronology, regional comparisons and an annotated bibliography.
+[History and practice](HISTORY.md) begins on [page 14 of the manual](GUIDE.pdf#page=14). It includes a chronology and regional comparisons.
 
 [Reference manual, reconstruction and verification (PDF)](GUIDE.pdf)
 

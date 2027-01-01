@@ -7,7 +7,6 @@
   "model": "Use solar declination and a 0.833-degree horizon correction to compute sunrise/sunset in apparent solar coordinates. Extend the day by 2160 seconds on each side, reject boundaries at or beyond midnight, then divide each day/night span into six. Render the localised branch and bell count and schedule the next visible boundary.",
   "limits": "No seconds subdivisions are offered. Requires valid latitude and longitude. Impossible crossings or invalid extended day boundaries produce N/A. The calculations are a modern reconstruction and not observations of an individual historical instrument. The solar model assumes an idealised sea-level horizon and standard depression. Local terrain and weather are not modelled.",
   "sources": [
-    "Historical convention: https://eco.mtk.nao.ac.jp/koyomi/wiki/",
     "Shared contract: https://github.com/Infiltrator-Projects/Libraries/blob/main/docs/TEMPORAL_PROVIDERS.md",
     "src/clock.hpp",
     "docs/MODEL.md",
